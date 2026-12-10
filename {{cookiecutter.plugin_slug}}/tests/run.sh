@@ -69,6 +69,16 @@ step "Migrations"
 docker run --rm --network "$project" -v "$run/fixtures:/fixtures:ro" -e FP_DATABASE_URL_FILE=/fixtures/migration-url \
     "$api" migrate
 echo "PASS migrations applied with the migration role"
+# The server certificate names "postgres"; reaching the same server by IP address must fail verification.
+mkdir "$run/wrong-host"
+address=$(docker exec "$project-postgres" hostname -i | cut -d' ' -f1)
+docker run --rm --network none -v "$run/fixtures:/fixtures:ro" -v "$run/wrong-host:/out" --entrypoint sh "$python" -c \
+    "sed 's/@postgres:/@$address:/' /fixtures/migration-url >/out/url && chown -R 999:999 /out"
+if refusal=$(docker run --rm --network "$project" -v "$run/fixtures:/fixtures:ro" -v "$run/wrong-host:/wrong-host:ro" \
+    -e FP_DATABASE_URL_FILE=/wrong-host/url "$api" migrate 2>&1); then
+    echo "FAIL the database connection accepted a certificate for another host name"; exit 1
+fi
+echo "PASS the database connection verifies the server certificate's host name ($(tail -1 <<<"$refusal" | cut -c1-120))"
 
 step "Service test"
 docker run -d --name "$project-plugin" --network "$project" --network-alias plugin --read-only --cap-drop ALL \

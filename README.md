@@ -25,7 +25,7 @@ real plugin must do:
   coding agents) and skills for the common tasks: customizing the template, adding routes, permissions
   and migrations, frontend work, capabilities, admission review, releasing and platform updates.
 
-Templates with TypeScript (Bun) and Python backends are in progress.
+Templates for the same plugin with other backends: [TypeScript (Bun)](https://github.com/fuzzypeanut/plugin-template-typescript), [Python](https://github.com/fuzzypeanut/plugin-template-python).
 
 ## Create a plugin
 
