@@ -1,0 +1,28 @@
+[package]
+# The crate name is fixed so Cargo.lock stays valid for every generated plugin.
+# The plugin's identity lives in src/plugin.rs and plugin.json, not here.
+name = "fp-plugin-api"
+version = "0.1.0"
+license = "{{ cookiecutter.license }}"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "=1.0.102"
+axum = { version = "=0.8.8", features = ["json"] }
+axum-server = { version = "=0.8.0", features = ["tls-rustls-no-provider"] }
+base64 = "=0.22.1"
+chrono = { version = "=0.4.44", default-features = false, features = ["clock", "serde"] }
+# The FuzzyPeanut Rust SDK is not yet on crates.io. Pin an exact commit of the public
+# platform repository; update it with the update-platform-sdk skill.
+fuzzypeanut-sdk = { git = "https://github.com/fuzzypeanut/fuzzypeanut", rev = "c14193dd48bcc3cbde355fcf8c8731cb01997faf" }
+ring = "=0.17.14"
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.149"
+sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "chrono", "uuid", "migrate", "macros"] }
+tokio = { version = "=1.54.1", features = ["macros", "rt-multi-thread", "signal"] }
+uuid = { version = "=1.21.0", features = ["serde"] }
+
+[profile.release]
+strip = true

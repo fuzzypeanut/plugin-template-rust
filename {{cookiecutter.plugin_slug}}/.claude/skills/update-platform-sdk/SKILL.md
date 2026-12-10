@@ -1,0 +1,37 @@
+---
+name: update-platform-sdk
+description: Move the plugin to a newer FuzzyPeanut platform commit or to published SDK packages, updating the Rust SDK pin, vendored contracts, test fixtures copied from the platform, lockfiles and the license inventory together. Use when the platform changes a contract this plugin uses or when the SDKs become available on crates.io and npm.
+---
+
+# Update the platform SDK and contracts
+
+Everything taken from the platform repository moves together, pinned to one commit.
+
+## Pinned items
+
+| Item | Where |
+| --- | --- |
+| Rust SDK | `backend/Cargo.toml` (`fuzzypeanut-sdk`, `rev = "<commit>"`) |
+| Manifest schema | `contracts/plugin-manifest.schema.json`, recorded in `contracts/README.md` |
+| DB provisioning copy | `tests/fixtures/provision-db.sh` (from `components/deploy/helm/fuzzypeanut/provision-db.sh`) |
+| Mount contract mirror | `web/src/context.ts` (from `components/sdk-typescript/src/index.ts`, `MountContext`) |
+| Contract links | `AGENTS.md` section 2 and the commit it names |
+
+## Steps
+
+1. Pick the new commit `NEW` of github.com/fuzzypeanut/fuzzypeanut (a release tag when one exists). Read the
+   changes to the contracts above between the old and new commit; note anything that affects this plugin.
+2. Update the `rev` in `backend/Cargo.toml`, then refresh the lock in the pinned Rust container:
+   `docker run --rm --user "$(id -u):$(id -g)" -e CARGO_HOME=/tmp/cargo -v "$PWD/backend:/src" -w /src rust@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 cargo update -p fuzzypeanut-sdk`
+3. Replace the vendored files with the upstream bytes at `NEW` (download the raw files; do not edit them),
+   and update `contracts/README.md`, `tests/fixtures/provision-db.sh`'s header comment, and the commit in
+   `AGENTS.md`.
+4. Reconcile `web/src/context.ts` with upstream `MountContext`.
+5. Adapt code to any contract change. Update `plugin.json` `sdks` ranges if the SDK version moved.
+6. `bash tools/licenses.sh`, then `bash tests/run.sh`.
+
+## Switching to published packages
+
+When `fuzzypeanut-sdk` is on crates.io: replace the git dependency with an exact version
+(`fuzzypeanut-sdk = "=X.Y.Z"`), and the same for `@fuzzypeanut/sdk` on npm if you adopt its types instead
+of `context.ts`. Remove the "not yet published" notes in `AGENTS.md` section 16 and `backend/Cargo.toml`.
