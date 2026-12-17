@@ -36,7 +36,8 @@ weekly run qualifies against the latest platform. Every compatibility bug become
 ## Protect `main`
 
 Once the repository exists on GitHub, an administrator runs `bash tools/protect-main.sh OWNER/REPOSITORY`.
-It requires the DCO, public-history, test (both architectures), license and pinned compatibility checks,
+It requires pull requests and the DCO, public-history, test (both architectures), license and pinned
+compatibility checks,
 enforced for administrators, and forbids force pushes and deletion of `main`.
 
 ## Release
