@@ -54,7 +54,8 @@ def npm(lock: dict):
 
 def main():
     metadata = json.loads(Path(sys.argv[1]).read_text())
-    lock = json.loads((ROOT / "web/package-lock.json").read_text())
+    lock_file = ROOT / "web/package-lock.json"  # absent in a provider, which has no frontend
+    lock = json.loads(lock_file.read_text()) if lock_file.exists() else {"packages": {}}
     exceptions = {}
     exceptions_file = ROOT / "tools/license-exceptions.txt"
     for line in exceptions_file.read_text().splitlines() if exceptions_file.exists() else []:
