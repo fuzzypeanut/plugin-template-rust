@@ -264,12 +264,13 @@ dry_run() {
         "$out/site/index.json")" == "$base-dev.$n $base-dev.$((n + 1))" ]] || fail 'The second release did not carry the first forward'
     say 'PASS the second release lists both versions under a higher serial'
     status=0
-    (FP_PREVIOUS_SOURCE=$out/site stage "$artifacts" "$base-dev.$((n + 1))" "$((n + 2))" "$work/again") \
+    # A separate process, because errexit does not apply inside a subshell whose status is tested.
+    (FP_PREVIOUS_SOURCE=$out/site bash tools/release.sh stage "$artifacts" "$base-dev.$((n + 1))" "$((n + 2))" "$work/again") \
         >"$work/again.log" 2>&1 || status=$?
     [[ $status != 0 ]] && grep -q 'is already published' "$work/again.log" || { cat "$work/again.log"; fail 'A published version was reused'; }
     say 'PASS a published version cannot be released again'
     status=0
-    (resign "$out/site" "$((n + 1))" "$work/stale") >"$work/stale.log" 2>&1 || status=$?
+    (bash tools/release.sh resign "$out/site" "$((n + 1))" "$work/stale") >"$work/stale.log" 2>&1 || status=$?
     [[ $status != 0 ]] && grep -q 'does not exceed' "$work/stale.log" || { cat "$work/stale.log"; fail 'A serial went back'; }
     (resign "$out/site" "$((n + 2))" "$work/resigned")
     volume "$work" ro
