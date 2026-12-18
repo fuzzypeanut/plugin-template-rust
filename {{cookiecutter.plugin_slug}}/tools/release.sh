@@ -77,7 +77,8 @@ image() {
         LICENSE THIRD_PARTY_LICENSES.md
     builder=fp-release-$$
     docker buildx create --name "$builder" --driver docker-container >/dev/null
-    trap 'docker buildx rm "$builder" >/dev/null 2>&1 || true' EXIT
+    # shellcheck disable=SC2064
+    trap "docker buildx rm '$builder' >/dev/null 2>&1 || true" EXIT
     docker buildx build --builder "$builder" --platform "linux/$arch" --provenance=mode=max --sbom=true \
         --label "org.opencontainers.image.revision=$revision" \
         --label "org.opencontainers.image.licenses=$(field plugin.json license)" \
