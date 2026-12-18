@@ -167,7 +167,8 @@ stage() {
     while read -r type arch; do
         case $type in
             "$notices_type") file=$arch.notices.tar:application/x-tar ;;
-            *) file=$arch.vulnerabilities.json:application/json ;;
+            "$trivy_type") file=$arch.vulnerabilities.json:application/json ;;
+            *) fail "Unknown referrer type $type" ;;
         esac
         # shellcheck disable=SC2046
         (cd "$artifacts" && oras attach $(plain --plain-http) --artifact-type "$type" \
@@ -246,7 +247,8 @@ dry_run() {
     out=$(realpath "$3")
     work=$(mktemp -d)
     registry=fp-release-registry-$$
-    trap 'docker rm -f "$registry" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+    # shellcheck disable=SC2064
+    trap "docker rm -f '$registry' >/dev/null 2>&1 || true; rm -rf '$work'" EXIT
     say 'TEST ONLY: test keys made for this run and a throwaway local registry; nothing leaves this host'
     docker run -d --name "$registry" -p 127.0.0.1::5000 "$registry_image" >/dev/null
     port=$(docker port "$registry" 5000/tcp | head -1 | sed 's/.*://')
