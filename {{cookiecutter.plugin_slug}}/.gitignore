@@ -6,3 +6,4 @@ dist/
 *.pk8
 .env
 publisher.pub
+index.pub
