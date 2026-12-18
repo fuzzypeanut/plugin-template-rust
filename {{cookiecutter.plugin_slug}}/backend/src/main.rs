@@ -32,9 +32,10 @@ use uuid::Uuid;
 
 const BUNDLE: &str = "/run/fp/workload";
 
-/// application.json, written by the operator's provisioning for this exact workload.
+/// application.json, written by the deployment controller when it enrolls this exact workload.
+/// Its members are camelCase (`databaseUrl`, `authorizationOrigin`, `workloadIdentity`).
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Config {
     database_url: String,
     authorization_origin: String,
