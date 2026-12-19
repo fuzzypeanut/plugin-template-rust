@@ -113,7 +113,7 @@ image() {
     # The binary embeds its dependency list (cargo-auditable, Dockerfile); a scan that cannot read it proves nothing.
     volume "$out" ro
     py -c 'import json, sys
-crates = sum(len(r.get("Packages") or []) for r in json.load(open(sys.argv[1])).get("Results") or [] if r.get("Type") == "rust-binary")
+crates = sum(len(r.get("Packages") or []) for r in json.load(open(sys.argv[1])).get("Results") or [] if r.get("Type") == "rustbinary")
 print(f"==> Trivy scanned {crates} Rust packages in the binary") if crates else sys.exit("Error: Trivy found no Rust packages in the binary")' \
         "$out/$arch.vulnerabilities.json"
     say "Built $out/$arch.oci.tar"
