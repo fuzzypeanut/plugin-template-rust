@@ -51,7 +51,8 @@ are in `tools/release.sh`; on every pull request the Release workflow runs them 
 keys and a throwaway registry, then installs the result on the pinned platform (`tests/install.sh`).
 The scan fails on any HIGH or CRITICAL finding except the owner-approved, expiring entries in
 `tools/trivy-exceptions.txt`; the release refuses an entry without an `exp:` date or past it, and the log lists
-every suppressed finding.
+every suppressed finding. The binary is built with `cargo auditable`, which embeds its Rust dependency list so
+Trivy scans the crates; the scan fails if it finds none.
 
 Once:
 
