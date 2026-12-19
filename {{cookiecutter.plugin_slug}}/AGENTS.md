@@ -273,7 +273,8 @@ If Docker reports "all predefined address pools have been fully subnetted", reru
   keys, a throwaway registry, then `tests/install.sh`) on every pull request. Change the steps there, never
   only in the workflow, so the dry run keeps proving the real path.
 - A release: both architectures built natively into one OCI index with SBOM and provenance, scanned by Trivy
-  (HIGH and CRITICAL fail), pushed to GHCR by digest with the notice bundle and Trivy report as referrers; the
+  (HIGH and CRITICAL fail; the binary embeds its dependency list with `cargo auditable`, and the scan fails if
+  Trivy reads no Rust packages), pushed to GHCR by digest with the notice bundle and Trivy report as referrers; the
   manifest with every digest filled, signed with `FP_PUBLISHER_KEY`; the source tree (`index.json`, platform
   contract sources v1, signed with `FP_INDEX_KEY`) listing this version after the published ones, served by
   GitHub Pages.
