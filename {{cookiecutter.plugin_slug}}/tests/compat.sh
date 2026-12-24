@@ -54,7 +54,7 @@ cp -r backend "$work/backend"
 sed -i "s|^\(fuzzypeanut-sdk = .*rev = \"\)[0-9a-f]*\"|\1$commit\"|" "$work/backend/Cargo.toml"
 mkdir "$work/cargo-home"
 docker run --rm --user "$(id -u):$(id -g)" -e CARGO_HOME=/cargo -e CARGO_BUILD_JOBS=4 -v "$work/cargo-home:/cargo" \
-    -v "$work/backend:/src" -w /src "$rust" sh -ec 'cargo update -q -p fuzzypeanut-sdk && cargo test -q'
+    -v "$work/backend:/src" -w /src "$rust" sh -ec 'cargo update -q -p fuzzypeanut-sdk && cargo test -q && cargo run -q --example settings'
 echo "PASS the backend builds and its unit tests pass with the SDK at $commit"
 
 step "Regression tests (tests/compat)"
