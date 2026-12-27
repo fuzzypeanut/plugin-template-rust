@@ -6,8 +6,8 @@ This repository is a cookiecutter template. `{{cookiecutter.plugin_slug}}/` is t
 ## Rules for changing the template
 
 - **Both generated variants must pass their own suites** (`kind=application` and `kind=provider`). After any change, run:
-  `bash tools/check-template.sh "$OUT" && bash "$OUT/hello-world/tests/run.sh" && bash "$OUT/provider/greeting-provider/tests/run.sh"`. CI runs the same on
-  AMD64 and ARM64. Never claim a check passed that you did not run.
+  `bash tools/check-template.sh "$OUT" && bash "$OUT/hello-world/tests/run.sh" && bash "$OUT/provider/greeting-provider/tests/run.sh"`. CI runs the same,
+  on AMD64 only until stable 1.0 (fuzzypeanut/fuzzypeanut#246). Never claim a check passed that you did not run.
 - **Jinja awareness.** Cookiecutter renders every file not listed in `_copy_without_render`
   (`cookiecutter.json`). `{{`, `{%` and `{#` start Jinja syntax, so watch for shell `${#var}`, GitHub
   `${{ }}`, Svelte `{#if}` and Rust `{{` in format strings. Put such files in `_copy_without_render`, or
@@ -41,5 +41,5 @@ This repository is a cookiecutter template. `{{cookiecutter.plugin_slug}}/` is t
 | `{{cookiecutter.plugin_slug}}/` | The generated plugin project |
 | `tools/check-template.sh` | Render checks (default, awkward and invalid answers) |
 | `tools/generated.sh` | CI: commit a rendered project so its release tools can run |
-| `.github/workflows/template.yml` | Render checks, the generated suite, release images, release dry run and install, on both architectures |
+| `.github/workflows/template.yml` | Render checks, the generated suite, release images, release dry run and install, on AMD64 until stable 1.0 |
 | `.github/workflows/compat-latest.yml` | Weekly: both kinds against the latest platform (`tests/compat.sh latest`) |
