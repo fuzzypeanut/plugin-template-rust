@@ -28,7 +28,8 @@
 # the caller creates and removes; resign needs only index.key. Optional: FP_PUSH_REPOSITORY (default: the repository in plugin.json),
 # FP_PLAIN_HTTP=1 for a plain-HTTP registry, FP_PREVIOUS_SOURCE (the published tree, tools/release.py fetch),
 # FP_PUBLISHER_KEY_ID (default: integrity.keyId in plugin.json), FP_SOURCE_DAYS (index validity, default 30) and
-# FP_SOURCE_HOSTS (extra HTTPS hosts for registry redirects, space-separated).
+# FP_SOURCE_HOSTS (extra HTTPS hosts for registry redirects, space-separated). FP_RELEASE_ARCHITECTURES (default
+# amd64,arm64) may be amd64 for development and CI versions only; a stable release needs both.
 set -euo pipefail
 umask 022
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

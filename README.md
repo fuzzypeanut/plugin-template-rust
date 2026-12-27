@@ -1,11 +1,5 @@
 # FuzzyPeanut plugin template: Rust
 
-[The temporary pre-1.0 pause](https://github.com/fuzzypeanut/fuzzypeanut/issues/246) limits this repository's
-native CI to Linux AMD64. It still tests both the application and the provider. Generated projects keep
-their own dual-architecture defaults. After stable 1.0, restore both native runners here and remove the
-workflow's `FP_RELEASE_ARCHITECTURES` override before qualifying ARM64 again.
-Single-architecture staging accepts only development and CI versions. Stable releases still require both archives.
-
 A [cookiecutter](https://cookiecutter.readthedocs.io/) template for a [FuzzyPeanut](https://github.com/fuzzypeanut/fuzzypeanut)
 plugin with a **Rust backend** and a **Svelte 5 + TypeScript frontend module**. The generated project is a
 working "hello world": each member keeps a greeting, stored per organization. It already does what every
@@ -89,7 +83,12 @@ FuzzyPeanut is a development preview. Things to know before relying on this temp
   of the platform repository.
 - **Installation:** a generated project releases into a signed source that operators add in the
   Administrative Shell ([PRD 0031](https://github.com/fuzzypeanut/fuzzypeanut/blob/main/prds/Done/0031-installation-from-sources.md)).
-  Every pull request installs a dry-run release on the pinned platform through that path, on AMD64 and ARM64.
+  Every pull request installs a dry-run release on the pinned platform through that path.
+- **AMD64 only until 1.0:** [a temporary pause](https://github.com/fuzzypeanut/fuzzypeanut/issues/246) limits this
+  repository's CI, including that install, to Linux AMD64, for both the application and the provider. Generated projects
+  keep their dual-architecture workflows. `FP_RELEASE_ARCHITECTURES=amd64` in `template.yml` selects the single
+  architecture; it accepts only development and CI versions, and a stable release still requires both archives. After
+  stable 1.0, restore the native ARM64 runners and remove that override before qualifying ARM64 again.
 - **Compatibility:** each generated project pins the platform it is qualified against in
   `compat/suite.json`. `tests/compat.sh` checks the manifest against that platform's schema, builds and tests
   the backend against its SDK and runs the project's compatibility regression tests (`tests/compat/`); CI runs
