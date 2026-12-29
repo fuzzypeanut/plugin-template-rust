@@ -227,6 +227,7 @@ The Registry refuses a package that breaks any of these. `tests/run.sh` checks t
 | `backend/src/auth.rs` | Delegation extraction and the Authorization check (`auth::member`) |
 | `backend/src/greeting.rs` | Example feature: handlers, validation, unit tests |
 | `backend/src/plugin.rs` | Plugin ID, route ID, permission and prefix constants (must match `plugin.json`) |
+| `backend/examples/settings.rs` | Runnable settings-levels example with the platform SDK (`tests/compat.sh` runs it). Not in the image. |
 | `backend/migrations/` | SQL migrations |
 | `web/src/` | Frontend module (`main.ts`), mount contract types (`context.ts`), components |
 | `plugin.json`, `api.openapi.json` | Manifest source and API contract |
@@ -244,6 +245,7 @@ Exact commands (run from the repository root):
 
 ```bash
 bash tests/run.sh                 # everything: unit, images, service, package, schema (about 5-10 minutes cold)
+bash tests/compat.sh              # compatibility with the platform pinned in compat/suite.json (latest: add "latest")
 docker build --target test .      # backend unit tests only
 docker build -f web.Dockerfile .  # frontend type-check and build only
 bash tools/licenses.sh            # regenerate THIRD_PARTY_LICENSES.md and enforce the license policy
