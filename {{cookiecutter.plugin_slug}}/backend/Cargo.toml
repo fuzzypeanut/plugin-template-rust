@@ -24,5 +24,10 @@ sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-toki
 tokio = { version = "=1.54.1", features = ["macros", "rt-multi-thread", "signal"] }
 uuid = { version = "=1.21.0", features = ["serde"] }
 
+# sqlx-core 0.8.6 with two corrections from 0.9.1: over TLS, a large statement or the closing of a connection could wait
+# for ever. The platform repository keeps this copy (third-party/README.md there). Remove this with sqlx 0.9.1 or later.
+[patch.crates-io]
+sqlx-core = { git = "https://github.com/fuzzypeanut/fuzzypeanut", rev = "bae858275b6a4452104481158291e9ec7065533c" }
+
 [profile.release]
 strip = true
