@@ -174,6 +174,9 @@ The deployment controller writes `application.json` when it enrolls the workload
   Never `GRANT` or name roles in a migration: role names are installation-specific.
 - `plugin.json` `services[].migration.targetRevision` must name the latest migration's number.
 - Every table has `organization` in its primary key or a unique constraint, and every query filters on it.
+- The server's connections end a statement after 30 seconds and a wait for a lock after 5 (`backend/src/main.rs`).
+  Migrations have no such limits. Keep `pool::tidy` in `after_release`: without it, requests that are given up can
+  cost the service every database connection until a restart.
 - Keep large binary content out of PostgreSQL. Use the platform storage API, declared in the manifest.
 
 ## 8. Manifest rules (`plugin.json`)
@@ -225,6 +228,7 @@ The Registry refuses a package that breaks any of these. `tests/run.sh` checks t
 | --- | --- |
 | `backend/src/main.rs` | Startup, config, mTLS listener, health, readiness, migrate command, router |
 | `backend/src/auth.rs` | Delegation extraction and the Authorization check (`auth::member`) |
+| `backend/src/pool.rs` | Prepares a database connection for its next user (`pool::tidy`) |
 | `backend/src/greeting.rs` | Example feature: handlers, validation, unit tests |
 | `backend/src/plugin.rs` | Plugin ID, route ID, permission and prefix constants (must match `plugin.json`) |
 | `backend/examples/settings.rs` | Runnable settings-levels example with the platform SDK (`tests/compat.sh` runs it). Not in the image. |

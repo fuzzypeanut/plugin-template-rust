@@ -13,6 +13,7 @@
 mod auth;
 mod greeting;
 mod plugin;
+mod pool;
 
 use std::{fs, net::SocketAddr, path::Path, sync::Arc};
 
@@ -134,8 +135,13 @@ async fn main() -> Result<()> {
     ensure!(config.workload_identity.starts_with("fp.workload."), "invalid workload identity");
     let ca_path = bundle.join("gateway-ca.crt");
     let options = config.database_url.parse::<PgConnectOptions>()?
-        .ssl_mode(PgSslMode::VerifyFull).ssl_root_cert(&ca_path);
-    let db = PgPoolOptions::new().max_connections(4).connect_with(options).await?;
+        .ssl_mode(PgSslMode::VerifyFull).ssl_root_cert(&ca_path)
+        // PostgreSQL ends a statement that runs or waits for too long, also when its request has already given up.
+        // Migrations have no such limits, because a change of a large table can take longer.
+        .options([("statement_timeout", "30s"), ("lock_timeout", "5s")]);
+    let db = PgPoolOptions::new().max_connections(4)
+        .after_release(|connection, _| Box::pin(pool::tidy(connection)))
+        .connect_with(options).await?;
     let authorization = Client::new(&config.authorization_origin, &fs::read(&ca_path)?)
         .map_err(|_| anyhow::anyhow!("invalid Authorization configuration"))?;
     let readiness = Ed25519KeyPair::from_pkcs8_maybe_unchecked(&fs::read(bundle.join("readiness.pk8"))?)

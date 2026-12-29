@@ -109,6 +109,40 @@ for statement in "CREATE TABLE intruder (id int)" "DROP TABLE greeting"; do
 done
 echo "PASS the runtime role can use data but cannot change the schema"
 
+step "Requests that are given up"
+# Each loses its client while its statement waits. None may cost the service a database connection. The others go on
+# answering until the last one is lost, so all four of the pool must be able to wait at the same time afterwards.
+database() { docker exec -e PGUSER=postgres "$project-postgres" psql -X -q -At -v ON_ERROR_STOP=1 -d fp_plugin -c "$1"; }
+blocked() { database "SELECT count(*) FROM pg_locks WHERE relation = 'greeting'::regclass AND NOT granted"; }
+database "SET application_name = 'test-lock'; BEGIN; LOCK TABLE greeting IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(600)" \
+    >/dev/null 2>&1 &
+holder=$!
+for _ in $(seq 100); do
+    [[ $(database "SELECT count(*) FROM pg_locks WHERE relation = 'greeting'::regclass AND mode = 'AccessExclusiveLock' AND granted") == 1 ]] && break
+    sleep 0.1
+done
+service given_up
+usable=0
+for _ in 1 2 3 4 5; do
+    service waiting &
+    clients=$!
+    while kill -0 "$clients" 2>/dev/null; do
+        now=$(blocked)
+        if ((now > usable)); then usable=$now; fi
+        sleep 0.1
+    done
+    wait "$clients"
+    if ((usable == 4)); then break; fi
+    sleep 6
+done
+if ((usable != 4)); then echo "FAIL only $usable of 4 database connections are left after given-up requests"; exit 1; fi
+sleep 6
+if [[ $(blocked) != 0 ]]; then echo "FAIL a statement waits for longer than the lock limit"; exit 1; fi
+database "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'test-lock'" >/dev/null
+wait "$holder" || true
+service persisted
+echo "PASS all 4 database connections still work after requests were given up at a locked table"
+
 step "Package"
 keys="$run/keys"
 mkdir "$keys"

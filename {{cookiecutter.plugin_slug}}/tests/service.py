@@ -137,6 +137,34 @@ def persisted():
            "Hi again")
 
 
+
+def unanswered():
+    """As many requests as the pool has connections. Each waits at a locked table for its database statement."""
+    clients = []
+    for _ in range(4):
+        client = context().wrap_socket(socket.create_connection(("plugin", 8080), timeout=10), server_hostname="plugin")
+        client.sendall(b"GET /health HTTP/1.1\r\nHost: plugin\r\n\r\n")
+        clients.append(client)
+    return clients
+
+
+def given_up():
+    # PostgreSQL ends the statement with an error at the lock limit of five seconds, long after its request is gone.
+    for _ in range(6):
+        clients = unanswered()
+        time.sleep(1)
+        for client in clients:
+            client.close()
+        time.sleep(6)
+
+
+def waiting():
+    clients = unanswered()
+    time.sleep(4)
+    for client in clients:
+        client.close()
+
+
 if __name__ == "__main__":
     for step in sys.argv[1:]:
         globals()[step]()
