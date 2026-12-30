@@ -15,13 +15,13 @@
 //! its copy 7 days after the acceptance. A real receiver therefore fetches the missing parts with the return operation
 //! readDeliveryPart, from a job that it stores in the same transaction as the delivery.
 
-use std::{fmt, sync::Arc};
+use std::{fmt, marker::PhantomData, sync::Arc};
 
 use axum::{Json, body::Bytes, extract::{FromRequest, Path, Query, Request, State},
     http::{HeaderMap, Method, StatusCode, Uri}, response::{IntoResponse, Response}};
 use chrono::{DateTime, Utc};
 use fuzzypeanut_sdk::services::{Direction, Services};
-use serde::{Deserialize, Deserializer, Serialize, de::Visitor};
+use serde::{Deserialize, Deserializer, Serialize, de::{DeserializeOwned, MapAccess, Visitor, value::MapAccessDeserializer}};
 use serde_json::{Value, json};
 use sqlx::{PgExecutor, PgPool};
 use tokio::sync::Semaphore;
@@ -85,6 +85,24 @@ impl<'de> Deserialize<'de> for Text {
     }
 }
 
+/// A JSON object. Without this, serde would also read a struct from an array.
+#[derive(Default)]
+struct Object<T>(T);
+
+impl<'de, T: DeserializeOwned> Deserialize<'de> for Object<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Fields<T>(PhantomData<T>);
+        impl<'de, T: DeserializeOwned> Visitor<'de> for Fields<T> {
+            type Value = Object<T>;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result { f.write_str("an object") }
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Object<T>, A::Error> {
+                T::deserialize(MapAccessDeserializer::new(map)).map(Object)
+            }
+        }
+        deserializer.deserialize_map(Fields(PhantomData))
+    }
+}
+
 /// The fields this plugin uses. Unknown fields are ignored, because either side may be newer.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,19 +115,19 @@ struct Message {
     received_at: String,
     #[serde(default)]
     correlation: Value,
-    headers: Headers,
+    headers: Object<Headers>,
     #[serde(default)]
-    text: Part,
+    text: Object<Part>,
     #[serde(default)]
-    html: Part,
-    attachments: Vec<Attachment>,
+    html: Object<Part>,
+    attachments: Vec<Object<Attachment>>,
 }
 
 /// Every header can be missing, also From.
 #[derive(Deserialize)]
 struct Headers {
     #[serde(default)]
-    from: Vec<Address>,
+    from: Vec<Object<Address>>,
     #[serde(default)]
     subject: Text,
 }
@@ -152,25 +170,26 @@ fn named(value: &str, longest: usize) -> bool {
 
 fn parse(data: &[u8]) -> Result<Delivery, Refusal> {
     let text = std::str::from_utf8(data).map_err(|_| Refusal::Rejected)?;
-    let value: Message = serde_json::from_str(text).map_err(|_| Refusal::Rejected)?;
+    let Object(value): Object<Message> = serde_json::from_str(text).map_err(|_| Refusal::Rejected)?;
+    let (Object(headers), Object(text), Object(html)) = (value.headers, value.text, value.html);
     let digest = value.content_digest;
     if digest.len() != 64 || !digest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) || !named(&value.message_id, 128) {
         return Err(Refusal::Rejected);
     }
     let received_at = DateTime::parse_from_rfc3339(&value.received_at).map_err(|_| Refusal::Rejected)?.to_utc();
-    let missing = value.text.value.0.is_empty() && (value.text.bytes > 0 || value.html.bytes > 0);
-    let size = value.attachments.iter().map(|item| item.size)
-        .fold(value.text.bytes.saturating_add(value.html.bytes), u64::saturating_add);
+    let missing = text.value.0.is_empty() && (text.bytes > 0 || html.bytes > 0);
+    let size = value.attachments.iter().map(|item| item.0.size)
+        .fold(text.bytes.saturating_add(html.bytes), u64::saturating_add);
     Ok(Delivery {
         id: value.delivery_id,
         identity: (digest, value.message_id, value.route_id, value.test),
         received_at,
         // Only a hint: one that cannot be used is left out and is no reason to refuse the message.
         correlation: value.correlation.as_str().filter(|hint| named(hint, 200)).map(str::to_owned),
-        sender: value.headers.from.into_iter().next().map(|from| from.address.0).unwrap_or_default(),
-        subject: value.headers.subject.0,
-        incomplete: value.text.truncated || missing,
-        text: value.text.value.0,
+        sender: headers.from.into_iter().next().map(|from| from.0.address.0).unwrap_or_default(),
+        subject: headers.subject.0,
+        incomplete: text.truncated || missing,
+        text: text.value.0,
         size,
         attachments: value.attachments.len(),
     })
@@ -403,7 +422,8 @@ mod tests {
         for changes in [
             json!({"deliveryId": "x"}), json!({"contentDigest": "A".repeat(64)}), json!({"contentDigest": 1}), json!({"messageId": "a b"}),
             json!({"test": "false"}), json!({"receivedAt": "2026-01-02T03:04:05"}), json!({"receivedAt": 1}), json!({"attachments": null}),
-            json!({"text": {"value": 1}}), json!({"text": {"bytes": -1}}),
+            json!({"text": {"value": 1}}), json!({"text": {"bytes": -1}}), json!({"headers": []}), json!({"text": []}),
+            json!({"headers": {"from": [["a@example.test"]]}}), json!({"attachments": [[5]]}),
         ] {
             assert_eq!(read(changes.clone()).err(), Some(Refusal::Rejected), "{changes}");
         }
