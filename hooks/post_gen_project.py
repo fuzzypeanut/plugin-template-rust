@@ -1,4 +1,5 @@
-"""Install the chosen license, drop the frontend from a provider, and print the next steps."""
+"""Install the chosen license, drop the frontend from a provider and the examples that were not chosen, and print the
+next steps."""
 from pathlib import Path
 import shutil
 
@@ -15,6 +16,20 @@ if "{{ cookiecutter.kind }}" == "provider":
     inventory = Path("THIRD_PARTY_LICENSES.md")
     inventory.write_text("".join(line for line in inventory.read_text().splitlines(keepends=True)
                                  if not line.startswith("| npm |")))
+
+# Files of the examples for services between plugins. `example=none` keeps none of them.
+EXAMPLES = {
+    "provides-service": ["backend/src/mail_receiver.rs", "backend/src/services.rs",
+                         "backend/migrations/0002_mail_receiver.sql", "web/src/Records.svelte"],
+    "uses-service": ["backend/src/outbox.rs", "backend/migrations/0002_outbox.sql", "web/src/Outbox.svelte"],
+}
+SHARED = ["contracts/fp.mail.receiver-1.0.0.openapi.json", "tests/services.py"]
+chosen = "{{ cookiecutter.example }}"
+unused = [path for example, paths in EXAMPLES.items() if example != chosen for path in paths]
+if chosen == "none":
+    unused += SHARED
+for path in unused:
+    Path(path).unlink(missing_ok="{{ cookiecutter.kind }}" == "provider" and path.startswith("web/"))
 
 print("""
 Created {{ cookiecutter.plugin_id }} ({{ cookiecutter.kind }}) in ./{{ cookiecutter.plugin_slug }}

@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 python=python@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+bash tools/shared.sh check
 out=${1:-$(mktemp -d)}
 mkdir -p "$out"
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/template:ro" -v "$out:/out" "$python" sh -ec '
@@ -52,8 +53,42 @@ assert not leftovers, leftovers
 print("PASS the provider option renders a capability provider without a frontend")
 PY
 cd /out
+mkdir services && cd services
+cc plugin_name="Mail Records" example=provides-service >/dev/null
+cc plugin_name="Mail Records Provider" kind=provider example=provides-service >/dev/null
+cc plugin_name="Test Sender" example=uses-service >/dev/null
+python - <<PY
+import json, pathlib
+contract = "contracts/fp.mail.receiver-1.0.0.openapi.json"
+provided = {"provides-service": ("mail_receiver.rs", "0002_mail_receiver.sql", "Records.svelte"),
+            "uses-service": ("outbox.rs", "0002_outbox.sql", "Outbox.svelte")}
+def files(root, example):
+    module, migration, view = provided[example]
+    return [root / "backend/src" / module, root / "backend/migrations" / migration] + ([root / "web/src" / view] if (root / "web").exists() else [])
+for name, example in (("mail-records", "provides-service"), ("mail-records-provider", "provides-service"),
+                      ("test-sender", "uses-service"), ("../hello-world", "none"),
+                      ("../provider/greeting-provider", "none")):
+    root = pathlib.Path(name)
+    manifest = json.loads((root / "plugin.json").read_text())
+    json.loads((root / "api.openapi.json").read_text())
+    offered = [item for item in manifest["capabilities"]["provided"] if "interface" in item]
+    used = manifest["capabilities"]["consumed"]
+    routes = {route["id"]: route for route in manifest["registrations"]["routes"]}
+    assert [item["interface"] for item in offered] == (["fp.mail.receiver"] if example == "provides-service" else [])
+    assert all(routes[item["route"]]["contract"]["path"] == item["contract"]["path"] == "/" + contract for item in offered)
+    assert [(item["id"], item["providers"], item["optional"]) for item in used] == (
+        [("fp.mail.receiver", "many", True)] if example == "uses-service" else [])
+    assert (root / contract).exists() == (root / "tests/services.py").exists() == (example != "none"), name
+    assert (root / "backend/src/services.rs").exists() == (example == "provides-service"), name
+    for other in provided:
+        assert all(path.exists() == (other == example) for path in files(root, other)), (name, other)
+    leftovers = [str(path) for path in root.rglob("*") if path.is_file() and "cookiecutter." in path.read_text(errors="ignore")]
+    assert not leftovers, leftovers
+print("PASS each example for services renders its own parts only, and example=none renders none")
+PY
+cd /out
 for answers in "plugin_slug=Bad_Slug" "publisher=example" "plugin_slug=1abc" "github_owner=bad/owner" \
-               "plugin_id=org.other.hello-world" "kind=library"; do
+               "plugin_id=org.other.hello-world" "kind=library" "example=other" "kind=provider example=uses-service"; do
     mkdir -p /tmp/refused && cd /tmp/refused
     if cc $answers >/dev/null 2>&1; then echo "FAIL accepted invalid answer: $answers"; exit 1; fi
     cd /out
@@ -63,3 +98,4 @@ rm -rf /out/awkward
 '
 echo "Default project: $out/hello-world"
 echo "Provider project: $out/provider/greeting-provider"
+echo "Projects with an example for services: $out/services/{mail-records,mail-records-provider,test-sender}"

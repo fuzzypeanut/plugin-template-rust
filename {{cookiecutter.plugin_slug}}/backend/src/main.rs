@@ -12,17 +12,25 @@
 
 mod auth;
 mod greeting;
+{%- if cookiecutter.example == "provides-service" %}
+mod mail_receiver;
+{%- elif cookiecutter.example == "uses-service" %}
+mod outbox;
+{%- endif %}
 mod plugin;
 mod pool;
+{%- if cookiecutter.example == "provides-service" %}
+mod services;
+{%- endif %}
 
 use std::{fs, net::SocketAddr, path::Path, sync::Arc};
 
 use anyhow::{Context, Result, ensure};
 use axum::{Json, Router, extract::{DefaultBodyLimit, State}, http::StatusCode,
-    response::{IntoResponse, Response}, routing::{get, post}};
+    response::{IntoResponse, Response}, routing::{get, post{% if cookiecutter.example != "none" %}, put{% endif %}}};
 use axum_server::tls_rustls::RustlsConfig;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use fuzzypeanut_sdk::Client;
+use fuzzypeanut_sdk::{% if cookiecutter.example == "none" %}Client{% else %}{Client, services::Services}{% endif %};
 use ring::signature::Ed25519KeyPair;
 use rustls::{RootCertStore, ServerConfig, pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
     server::WebPkiClientVerifier};
@@ -41,13 +49,30 @@ struct Config {
     database_url: String,
     authorization_origin: String,
     workload_identity: String,
+{%- if cookiecutter.example != "none" %}
+    /// Where this workload calls other applications. Absent when the platform does not offer it.
+    #[allow(dead_code)] // The SDK reads it.
+    services: Option<PrivateEndpoint>,
+{%- endif %}
 }
+{%- if cookiecutter.example != "none" %}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrivateEndpoint {
+    #[allow(dead_code)]
+    origin: String,
+}
+{%- endif %}
 
 pub struct App {
     db: PgPool,
     authorization: Client,
     principal: String,
-    readiness: Ed25519KeyPair,
+    readiness: Arc<Ed25519KeyPair>,
+{%- if cookiecutter.example != "none" %}
+    services: Services,
+{%- endif %}
 }
 
 /// Every failure maps to one status and a stable code. Never put internal detail in a response.
@@ -56,6 +81,10 @@ pub enum Fault {
     Invalid,
     Unauthorized,
     Forbidden,
+{%- if cookiecutter.example == "provides-service" %}
+    NotFound,
+    TooLarge,
+{%- endif %}
     Unavailable,
 }
 
@@ -65,6 +94,10 @@ impl IntoResponse for Fault {
             Fault::Invalid => (StatusCode::BAD_REQUEST, "INVALID_REQUEST"),
             Fault::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHENTICATED"),
             Fault::Forbidden => (StatusCode::FORBIDDEN, "FORBIDDEN"),
+{%- if cookiecutter.example == "provides-service" %}
+            Fault::NotFound => (StatusCode::NOT_FOUND, "NOT_FOUND"),
+            Fault::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE"),
+{%- endif %}
             Fault::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "UNAVAILABLE"),
         };
         (status, Json(json!({"code": code}))).into_response()
@@ -108,6 +141,21 @@ fn readiness_proof(key: &Ed25519KeyPair, principal: &str, challenge: Uuid, now: 
 fn router(app: Arc<App>) -> Router {
     Router::new()
         .route(&format!("{}/greeting", plugin::PREFIX), get(greeting::read).put(greeting::write))
+{%- if cookiecutter.example == "provides-service" %}
+        .route(&[plugin::PREFIX, "/mail-records"].concat(), get(mail_receiver::records))
+        .route(&[plugin::PREFIX, "/mail-destinations/{destination}"].concat(), put(mail_receiver::set_open))
+        // The offered route: the paths of contracts/fp.mail.receiver-1.0.0.openapi.json below its prefix.
+        .route(&[plugin::PREFIX, "/mail-receiver/destinations"].concat(), get(mail_receiver::destinations))
+        .route(&[plugin::PREFIX, "/mail-receiver/destinations/{destination}"].concat(), get(mail_receiver::destination))
+        .route(&[plugin::PREFIX, "/mail-receiver/destination"].concat(), get(mail_receiver::check))
+        .route(&[plugin::PREFIX, "/mail-receiver/deliveries"].concat(),
+            post(mail_receiver::deliver).layer(DefaultBodyLimit::max(mail_receiver::MAX_DELIVERY)))
+{%- elif cookiecutter.example == "uses-service" %}
+        .route(&[plugin::PREFIX, "/outbox"].concat(), get(outbox::overview))
+        .route(&[plugin::PREFIX, "/outbox/{message}"].concat(), put(outbox::submit))
+        .route(&[plugin::PREFIX, "/outbox/{message}/state"].concat(), put(outbox::decide))
+        .route(&[plugin::PREFIX, "/connection"].concat(), put(outbox::connect))
+{%- endif %}
         .route("/health", get(health))
         .route("/.well-known/fp/readiness", post(readiness))
         .layer(DefaultBodyLimit::max(16 * 1024))
@@ -130,8 +178,8 @@ async fn main() -> Result<()> {
         return migrate().await;
     }
     let bundle = Path::new(BUNDLE);
-    let config: Config = serde_json::from_slice(&fs::read(bundle.join("application.json"))?)
-        .context("invalid application.json")?;
+    let application = fs::read(bundle.join("application.json"))?;
+    let config: Config = serde_json::from_slice(&application).context("invalid application.json")?;
     ensure!(config.workload_identity.starts_with("fp.workload."), "invalid workload identity");
     let ca_path = bundle.join("gateway-ca.crt");
     let options = config.database_url.parse::<PgConnectOptions>()?
@@ -144,8 +192,14 @@ async fn main() -> Result<()> {
         .connect_with(options).await?;
     let authorization = Client::new(&config.authorization_origin, &fs::read(&ca_path)?)
         .map_err(|_| anyhow::anyhow!("invalid Authorization configuration"))?;
-    let readiness = Ed25519KeyPair::from_pkcs8_maybe_unchecked(&fs::read(bundle.join("readiness.pk8"))?)
-        .map_err(|_| anyhow::anyhow!("invalid readiness key"))?;
+    let readiness = Arc::new(Ed25519KeyPair::from_pkcs8_maybe_unchecked(&fs::read(bundle.join("readiness.pk8"))?)
+        .map_err(|_| anyhow::anyhow!("invalid readiness key"))?);
+{%- if cookiecutter.example != "none" %}
+    let signer = readiness.clone();
+    let services = Services::from_application(&serde_json::from_slice(&application)?, &fs::read(&ca_path)?,
+        move |message| signer.sign(message).as_ref().to_vec())
+        .map_err(|_| anyhow::anyhow!("invalid configuration for calls between applications"))?;
+{%- endif %}
 
     let mut roots = RootCertStore::empty();
     for cert in CertificateDer::pem_file_iter(&ca_path)? { roots.add(cert?)?; }
@@ -154,7 +208,10 @@ async fn main() -> Result<()> {
     let key = PrivateKeyDer::from_pem_file(bundle.join("tls.key"))?;
     let tls = ServerConfig::builder().with_client_cert_verifier(clients).with_single_cert(certs, key)?;
 
-    let app = Arc::new(App { db, authorization, principal: config.workload_identity, readiness });
+    let app = Arc::new(App { db, authorization, principal: config.workload_identity, readiness{% if cookiecutter.example != "none" %}, services{% endif %} });
+{%- if cookiecutter.example == "uses-service" %}
+    for _ in 0..outbox::WORKERS { tokio::spawn(outbox::work(app.clone())); }
+{%- endif %}
     axum_server::bind_rustls(SocketAddr::from(([0, 0, 0, 0], 8080)), RustlsConfig::from_config(Arc::new(tls)))
         .serve(router(app).into_make_service()).await?;
     Ok(())
@@ -181,4 +238,18 @@ mod tests {
         assert_eq!(claims["aud"], "fp.identity");
         assert_eq!(claims["exp"], 1005);
     }
+{%- if cookiecutter.example != "none" %}
+
+    #[test]
+    fn config_accepts_the_services_entry_and_nothing_else_in_it() {
+        let read = |services: Value| serde_json::from_value::<Config>(json!({
+            "databaseUrl": "postgres://plugin@postgres/plugin", "authorizationOrigin": "https://authorization:8443/",
+            "workloadIdentity": "fp.workload.abc", "services": services,
+        }));
+        assert!(read(json!({"origin": "https://gateway:8445"})).is_ok());
+        for services in [json!({}), json!({"origin": 1}), json!({"origin": "https://gateway:8445", "extra": "x"}), json!("https://gateway:8445")] {
+            assert!(read(services.clone()).is_err(), "{services}");
+        }
+    }
+{%- endif %}
 }

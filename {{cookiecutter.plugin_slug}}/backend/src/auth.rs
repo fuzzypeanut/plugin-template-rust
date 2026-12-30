@@ -50,16 +50,21 @@ fn claims(token: &str) -> Result<Claims, Fault> {
 
 /// Verify the delegation with the platform and return the member it authorizes.
 pub async fn member(authorization: &Client, headers: &HeaderMap) -> Result<Member, Fault> {
+    member_for(authorization, headers, plugin::ROUTE, plugin::PERMISSION).await
+}
+
+/// The same for a handler that is mounted under another route registration of plugin.json, with its permission.
+pub async fn member_for(authorization: &Client, headers: &HeaderMap, route: &str, permission: &str) -> Result<Member, Fault> {
     let token = proof(headers)?;
     let claims = claims(token)?;
     let resource = ResourceReference {
         organization_id: claims.organization_id.clone(),
         owner: plugin::PLUGIN.into(),
         resource_type: "platform.route".into(),
-        id: plugin::ROUTE.into(),
+        id: route.into(),
         capability_version: "1.0.0".into(),
     };
-    match authorization.authorization(plugin::PERMISSION, &resource, token).await {
+    match authorization.authorization(permission, &resource, token).await {
         Ok(true) => Ok(Member { organization: claims.organization_id, subject: claims.sub }),
         Ok(false) | Err(Error::Api { status: 401 | 403, .. }) => Err(Fault::Forbidden),
         // Fail closed: if the authority cannot answer, nothing is served.
