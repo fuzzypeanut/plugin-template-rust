@@ -56,7 +56,10 @@ fn delivery(message: &Message) -> Vec<u8> {
 
 /// The new state and code for an answer of the provider.
 fn outcome(message: Uuid, status: u16, value: &Value) -> (&'static str, Option<String>) {
-    let code = value["code"].as_str().filter(|code| code.is_ascii() && code.len() <= 64).unwrap_or("UNEXPECTED_ANSWER").to_owned();
+    // As in the contract. PostgreSQL could not store every text.
+    let known = |code: &&str| code.len() <= 64 && code.starts_with(|c: char| c.is_ascii_uppercase())
+        && code.bytes().all(|b| b.is_ascii_uppercase() || b == b'_');
+    let code = value["code"].as_str().filter(known).unwrap_or("UNEXPECTED_ANSWER").to_owned();
     match status {
         200 if value["deliveryId"] == message.to_string()
             && matches!(value["disposition"].as_str(), Some("accepted" | "already-accepted")) => ("accepted", None),
@@ -353,7 +356,7 @@ mod tests {
 
     #[test]
     fn a_code_from_outside_is_bounded() {
-        for value in [json!({"code": "x".repeat(65)}), json!([])] {
+        for value in [json!({"code": "X".repeat(65)}), json!({"code": format!("A{}", char::from(0))}), json!({"code": ""}), json!([])] {
             assert_eq!(outcome(message().id, 503, &value), ("queued", Some("UNEXPECTED_ANSWER".into())));
         }
     }

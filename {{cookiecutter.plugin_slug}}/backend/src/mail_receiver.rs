@@ -22,7 +22,7 @@ use axum::{Json, body::Bytes, extract::{FromRequest, Path, Query, Request, State
 use chrono::{DateTime, Utc};
 use fuzzypeanut_sdk::services::{Direction, Services};
 use serde::{Deserialize, Deserializer, Serialize, de::{DeserializeOwned, MapAccess, Visitor, value::MapAccessDeserializer}};
-use serde_json::{Value, json};
+use serde_json::{Value, json, value::RawValue};
 use sqlx::{PgExecutor, PgPool};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
@@ -113,8 +113,9 @@ struct Message {
     route_id: Uuid,
     test: bool,
     received_at: String,
+    /// Unread, because an unusable hint must not refuse the message.
     #[serde(default)]
-    correlation: Value,
+    correlation: Option<Box<RawValue>>,
     headers: Object<Headers>,
     #[serde(default)]
     text: Object<Part>,
@@ -185,7 +186,8 @@ fn parse(data: &[u8]) -> Result<Delivery, Refusal> {
         identity: (digest, value.message_id, value.route_id, value.test),
         received_at,
         // Only a hint: one that cannot be used is left out and is no reason to refuse the message.
-        correlation: value.correlation.as_str().filter(|hint| named(hint, 200)).map(str::to_owned),
+        correlation: value.correlation.and_then(|hint| serde_json::from_str::<String>(hint.get()).ok())
+            .filter(|hint| named(hint, 200)),
         sender: headers.from.into_iter().next().map(|from| from.0.address.0).unwrap_or_default(),
         subject: headers.subject.0,
         incomplete: text.truncated || missing,
@@ -387,7 +389,9 @@ pub async fn set_open(State(app): State<Arc<App>>, headers: HeaderMap, Path(name
 mod tests {
     use super::*;
 
-    fn read(changes: Value) -> Result<Delivery, Refusal> {
+    fn read(changes: Value) -> Result<Delivery, Refusal> { parse(read_text(changes).as_bytes()) }
+
+    fn read_text(changes: Value) -> String {
         let mut value = json!({
             "deliveryId": Uuid::from_u128(1), "contentDigest": "a".repeat(64), "messageId": "m1", "routeId": Uuid::from_u128(2),
             "routeRevision": 1, "receivedAt": "2026-01-02T03:04:05Z", "test": false, "hops": 0,
@@ -395,7 +399,7 @@ mod tests {
             "security": {"senderVerified": false, "checks": []}, "attachments": [],
         });
         for (name, change) in changes.as_object().unwrap() { value[name] = change.clone(); }
-        parse(value.to_string().as_bytes())
+        value.to_string()
     }
 
     #[test]
@@ -422,7 +426,7 @@ mod tests {
         for changes in [
             json!({"deliveryId": "x"}), json!({"contentDigest": "A".repeat(64)}), json!({"contentDigest": 1}), json!({"messageId": "a b"}),
             json!({"test": "false"}), json!({"receivedAt": "2026-01-02T03:04:05"}), json!({"receivedAt": 1}), json!({"attachments": null}),
-            json!({"text": {"value": 1}}), json!({"text": {"bytes": -1}}), json!({"headers": []}), json!({"text": []}),
+            json!({"text": {"value": 1}}), json!({"text": {"bytes": -1}}), json!({"headers": []}), json!({"text": []}), json!({"text": null}),
             json!({"headers": {"from": [["a@example.test"]]}}), json!({"attachments": [[5]]}),
         ] {
             assert_eq!(read(changes.clone()).err(), Some(Refusal::Rejected), "{changes}");
@@ -436,6 +440,9 @@ mod tests {
         for unusable in [json!("c".repeat(201)), json!(""), json!("a b"), json!(1), json!(null)] {
             assert_eq!(read(json!({"correlation": unusable})).unwrap().correlation, None);
         }
+        // Half of a surrogate pair, as a JSON escape.
+        let data = read_text(json!({"correlation": "HINT"})).replace("HINT", r"\ud800");
+        assert_eq!(parse(data.as_bytes()).unwrap().correlation, None);
     }
 
     #[test]
