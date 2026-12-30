@@ -25,7 +25,7 @@ RUN target="$(uname -m)-unknown-linux-musl" && CC=musl-gcc cargo test --target "
 
 FROM scratch AS runtime
 COPY --from=build /fp-plugin-api /usr/local/bin/fp-plugin-api
-COPY LICENSE THIRD_PARTY_LICENSES.md /usr/share/licenses/plugin/
+COPY LICENSE THIRD_PARTY_LICENSES.md THIRD-PARTY-NOTICES.txt /usr/share/licenses/plugin/
 USER 999:999
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/fp-plugin-api"]
