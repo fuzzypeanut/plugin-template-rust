@@ -41,6 +41,22 @@ struct Config {
     database_url: String,
     authorization_origin: String,
     workload_identity: String,
+    /// For a service with `"audit": true` in plugin.json: the organization, and the key that writes to its audit log.
+    #[allow(dead_code)]
+    #[serde(default)]
+    organization: String,
+    #[allow(dead_code)]
+    #[serde(default)]
+    audit: AuditWriter,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct AuditWriter {
+    origin: String,
+    issuer: String,
+    key: String,
 }
 
 pub struct App {
@@ -180,5 +196,24 @@ mod tests {
         assert_eq!(claims["iss"], "fp.workload.abc");
         assert_eq!(claims["aud"], "fp.identity");
         assert_eq!(claims["exp"], 1005);
+    }
+
+    #[test]
+    fn config_accepts_the_audit_writer_of_the_service_and_nothing_else() {
+        let read = |added: Value| {
+            let mut value = json!({"databaseUrl": "postgres://plugin@postgres/plugin",
+                "authorizationOrigin": "https://authorization:8443/", "workloadIdentity": "fp.workload.abc"});
+            value.as_object_mut().unwrap().extend(added.as_object().unwrap().clone());
+            serde_json::from_value::<Config>(value)
+        };
+        let audit = json!({"origin": "https://audit:8443", "issuer": "fp.workload.abc", "key": "key"});
+        assert!(read(json!({})).is_ok());
+        assert_eq!(read(json!({"organization": "org-a", "audit": audit})).unwrap().audit.key, "key");
+        for wrong in [json!({"extra": "x"}), json!({"organization": 1}), json!({"organization": null}), json!({"audit": null}),
+            json!({"audit": true}), json!({"audit": {"key": "key"}}),
+            json!({"audit": {"origin": "https://audit:8443", "issuer": "fp.workload.abc", "key": 1}}),
+            json!({"audit": {"origin": "https://audit:8443", "issuer": "fp.workload.abc", "key": "key", "extra": "x"}})] {
+            assert!(read(wrong.clone()).is_err(), "{wrong}");
+        }
     }
 }
