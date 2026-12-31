@@ -49,13 +49,11 @@ struct Config {
     database_url: String,
     authorization_origin: String,
     workload_identity: String,
-{%- if cookiecutter.example != "none" %}
-    /// Where this workload calls other applications. Absent when the platform does not offer it.
+    /// Where this workload calls other applications. The controller adds it when the plugin takes part in calls
+    /// between applications, which a use with `providers` in plugin.json is enough for.
     #[allow(dead_code)] // The SDK reads it.
     services: Option<PrivateEndpoint>,
-{%- endif %}
 }
-{%- if cookiecutter.example != "none" %}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -63,7 +61,6 @@ struct PrivateEndpoint {
     #[allow(dead_code)]
     origin: String,
 }
-{%- endif %}
 
 pub struct App {
     db: PgPool,
@@ -238,7 +235,6 @@ mod tests {
         assert_eq!(claims["aud"], "fp.identity");
         assert_eq!(claims["exp"], 1005);
     }
-{%- if cookiecutter.example != "none" %}
 
     #[test]
     fn config_accepts_the_services_entry_and_nothing_else_in_it() {
@@ -250,6 +246,11 @@ mod tests {
         for services in [json!({}), json!({"origin": 1}), json!({"origin": "https://gateway:8445", "extra": "x"}), json!("https://gateway:8445")] {
             assert!(read(services.clone()).is_err(), "{services}");
         }
+        // Without the entry it is valid too, and no other member is.
+        let mut plain = json!({"databaseUrl": "postgres://plugin@postgres/plugin",
+            "authorizationOrigin": "https://authorization:8443/", "workloadIdentity": "fp.workload.abc"});
+        assert!(serde_json::from_value::<Config>(plain.clone()).is_ok());
+        plain["extra"] = json!("x");
+        assert!(serde_json::from_value::<Config>(plain).is_err());
     }
-{%- endif %}
 }
