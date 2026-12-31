@@ -15,7 +15,7 @@ base64 = "=0.22.1"
 chrono = { version = "=0.4.44", default-features = false, features = ["clock", "serde"] }
 # The FuzzyPeanut Rust SDK is not yet on crates.io. Pin an exact commit of the public
 # platform repository; update it with the update-platform-sdk skill.
-fuzzypeanut-sdk = { git = "https://github.com/fuzzypeanut/fuzzypeanut", rev = "98bf96927f0feab4becd21fb5baf5f6b9b1f8a61" }
+fuzzypeanut-sdk = { git = "https://github.com/fuzzypeanut/fuzzypeanut", rev = "1822f7bc9ec8e595ec6e777a2f21117f8263ef31" }
 ring = "=0.17.14"
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "=1.0.228", features = ["derive"] }
